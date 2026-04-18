@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.10)
+project(adsb-realtime-tracker LANGUAGES CXX)
+include_directories(include)
+file(GLOB SRC_FILES src/*.cpp)
+add_executable(main ${SRC_FILES})
