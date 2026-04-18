@@ -1,9 +1,9 @@
 #include <string>
 
-class FdHandle {
+class FileHandle {
     public:
-        explicit FdHandle(const char* path);
-        ~FdHandle();
+        explicit FileHandle(const char* path);
+        ~FileHandle();
         int get();
     private:
         int fd;

@@ -6,17 +6,17 @@
 #include <cstring>
 #include "fd_handle.h"
 
-FdHandle::FdHandle(const char* path) {
+FileHandle::FileHandle(const char* path) {
     fd = open(path, O_RDONLY);
     if (fd < 0) {
         throw std::runtime_error(std::strerror(errno));
     }
 }
 
-FdHandle::~FdHandle() {
+FileHandle::~FileHandle() {
     if (fd != -1) close(fd);
 }
 
-int FdHandle::get() {
+int FileHandle::get() {
     return fd;
 }
