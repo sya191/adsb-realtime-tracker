@@ -1,5 +1,4 @@
 #include "utils.h"
-#include "mode_s_message.h"
 #include "fd_handle.h"
 #include "extractors.h"
 #include <iostream>
@@ -8,11 +7,14 @@
 int main() {
     FileHandle file("../testfiles/test.txt");
     int fd = file.get();
-    std::string frame {};
-    frame = read_msg_frame(fd);
-    std::cout << frame << '\n' ;
-    ModeSMessage mode_s(frame);
-    auto bytes = mode_s.bytes();    
+    std::string hex_string = read_hex_string(fd); 
+    std::cout << hex_string << '\n' ;
+    auto result = hex_to_bytes(hex_string);
+    if (!result) {
+        std::cout << "Hex string length is not even\n";
+        exit(EXIT_FAILURE);
+    }
+    const auto& bytes = *result;
     std::cout << "DF: " << static_cast<int>(get_DF(bytes)) << std::endl;
     std::cout << "CA: " << static_cast<int>(get_CA(bytes)) << std::endl;
     std::cout << "ICAO: " << static_cast<int>(get_ICAO(bytes)) << std::endl;

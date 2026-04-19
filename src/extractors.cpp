@@ -1,5 +1,24 @@
 #include "extractors.h"
 
+std::expected<std::array<uint8_t, 14>, InputError> 
+hex_to_bytes(std::string hex_string) {
+    if (hex_string.length() % 2 != 0) {
+        return std::unexpected(InputError::InvalidLength);
+    }
+    std::array<uint8_t, 14> bytes{0};
+    char temp[3] = {0};
+    size_t idx = 0;    
+    for (size_t i = 0; i < hex_string.size(); i += 2) {
+        // retrieve 2 characters
+        temp[0] = hex_string[i];
+        temp[1] = hex_string[i + 1];
+        // convert to byte
+        bytes[idx++] = strtol(temp, nullptr, 16);
+    }
+
+    return bytes;
+}
+
 uint8_t get_DF(const std::array<uint8_t, 14> bytes) {
     // bits [0 - 4]  Downlink Format
     return (bytes[0] >> 3) & 0x1F;

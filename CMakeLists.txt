@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
+set(CMAKE_CXX_STANDARD 23)
 project(adsb-realtime-tracker LANGUAGES CXX)
 include_directories(include)
 file(GLOB SRC_FILES src/*.cpp)

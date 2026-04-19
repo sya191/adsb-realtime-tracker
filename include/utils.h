@@ -1,3 +1,3 @@
 #include <string>
 
-std::string read_msg_frame(int fd);
+std::string read_hex_string(int fd);

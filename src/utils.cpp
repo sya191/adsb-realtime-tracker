@@ -12,7 +12,7 @@ static std::array<bool, 256> make_ignore_table() {
     return table;
 }
 
-std::string read_msg_frame(int fd) {
+std::string read_hex_string(int fd) {
     std::string result{};
     char byte;
     std::array<bool, 256> ignore = make_ignore_table();
