@@ -1,10 +1,7 @@
 #include "extractors.h"
+#include <algorithm>
 
-std::expected<std::array<uint8_t, 14>, InputError> 
-hex_to_bytes(std::string hex_string) {
-    if (hex_string.length() % 2 != 0) {
-        return std::unexpected(InputError::InvalidLength);
-    }
+std::array<uint8_t, 14> hex_to_bytes(std::string hex_string) {
     std::array<uint8_t, 14> bytes{0};
     char temp[3] = {0};
     size_t idx = 0;    
@@ -58,4 +55,73 @@ uint32_t get_PI(const std::array<uint8_t, 14> bytes) {
     return ((uint32_t)bytes[11] << 16) |
            ((uint32_t)bytes[12] << 8)  |
             (uint32_t)bytes[13];
+}
+
+std::string get_callsign(uint64_t ME) {
+    static const std::string char_map{"#ABCDEFGHIJKLMNOPQRSTUVWXYZ##### ###############0123456789######"};
+    
+    std::string res(8, ' '); // pre-size
+    
+    for (int i = 7; i >= 0; --i) {
+        res[i] = char_map[ME & 0x3F];
+        ME >>= 6;
+    }
+
+    // remove trailing spaces
+    size_t pos = res.find_last_not_of(' ');
+    if (pos != std::string::npos) {
+        res.erase(pos + 1);
+    } else {
+        res.clear(); // string was all spaces
+    }
+    
+    return res;
+}
+
+std::string get_category(uint8_t TC, uint8_t CA) {
+    if (TC == 1) {
+        return "Reserved";
+    }
+
+    if (CA == 0) {
+        return "No category information";
+    }
+
+    // TC = 2
+    if (TC == 2) {
+        switch (CA) {
+            case 1: return "Surface emergency vehicle";
+            case 2: return "Surface service vehicle";
+            case 3: return "Ground obstruction";
+            default: return "Reserved";
+        }
+    }
+
+    // TC = 3
+    if (TC == 3) {
+        switch (CA) {
+            case 1: return "Glider, sailplane";
+            case 2: return "Lighter-than-air";
+            case 3: return "Parachutist, skydiver";
+            case 4: return "Ultralight, hang-glider, paraglider";
+            case 5: return "Reserved";
+            case 6: return "Unmanned aerial vehicle";
+            case 7: return "Space or transatmospheric vehicle";
+        }
+    }
+
+    // TC = 4
+    if (TC == 4) {
+        switch (CA) {
+            case 1: return "Light (<7000 kg)";
+            case 2: return "Medium 1 (7000–34000 kg)";
+            case 3: return "Medium 2 (34000–136000 kg)";
+            case 4: return "High vortex aircraft";
+            case 5: return "Heavy (>136000 kg)";
+            case 6: return "High performance (>5g, >400 kt)";
+            case 7: return "Rotorcraft";
+        }
+    }
+
+    return "Unknown";
 }

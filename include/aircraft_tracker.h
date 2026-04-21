@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <ctime>
+#include <unordered_map>
 
 class AircraftTracker {
     public:
@@ -23,18 +24,27 @@ class AircraftTracker {
         
     private:
         struct Aircraft {
-            uint32_t ICAO;
-            std::string callsign;
-            std::string WTC;
-            bool on_ground;
-            float ground_speed;
-            float heading;
-            float vertical_rate;
-            float indicated_airspeed;
-            float true_airspeed;
-            Position pos;
-            std::time_t last_update;
+            uint32_t ICAO{};
+            std::string callsign{"Unknown"};
+            std::string WTC{"Unknown"};
+            bool on_ground{false};
+            float ground_speed{-1};
+            float heading{-1};
+            float vertical_rate{-1};
+            float indicated_airspeed{-1};
+            float true_airspeed{-1};
+            Position pos{};
+            std::time_t last_update{};
         };
-        std::vector<Aircraft> aircrafts;
+        std::unordered_map<uint32_t, Aircraft> aircrafts;
         std::time_t timeout;
+        int update_id(const std::array<uint8_t, 14>& bytes);
+        int update_surface_pos(const std::array<uint8_t, 14>& bytes);
+        int update_airborn_pos_baro(const std::array<uint8_t, 14>& bytes);
+        int update_airborn_vel(const std::array<uint8_t, 14>& bytes);
+        int update_airborn_pos_gnss(const std::array<uint8_t, 14>& bytes);
+        int update_status(const std::array<uint8_t, 14>& bytes);
+        int update_target_state(const std::array<uint8_t, 14>& bytes);
+        int update_operation_status(const std::array<uint8_t, 14>& bytes);
+        int add_aircraft(uint32_t ICAO);
 };
