@@ -1,10 +1,11 @@
 #include "utils.h"
-#include <unistd.h>
 #include <array>
-#include <cstdint>
+#include <cmath>
+#include <unistd.h>
 
-static std::array<bool, 256> make_ignore_table() {
-    std::array<bool, 256> table{};
+static std::array<bool, 256> make_ignore_table()
+{
+    std::array<bool, 256> table { };
     // ignore these ASCII characters when reading
     table['*'] = true;
     table[';'] = true;
@@ -12,15 +13,21 @@ static std::array<bool, 256> make_ignore_table() {
     return table;
 }
 
-std::string read_hex_string(int fd) {
-    std::string result{};
+std::string read_hex_string(int fd)
+{
+    std::string result { };
     char byte;
     std::array<bool, 256> ignore = make_ignore_table();
     while (read(fd, &byte, 1) > 0 && byte != '\n') {
         if (!ignore[byte]) {
-           result += byte; 
+            result += byte;
         }
     }
 
     return result;
+}
+
+int floored_mod(int x, int y)
+{
+    return (x % y + y) % y;
 }
