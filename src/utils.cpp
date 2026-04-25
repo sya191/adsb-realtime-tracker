@@ -38,7 +38,7 @@ bool isValidLatAndLong(LatAndLong src)
     if (src.latitude > 90 || src.latitude < -90) {
         return false;
     }
-    if (src.longitude > 360 || src.longitude < 0) {
+    if (src.longitude > 180 || src.longitude < -180) {
         return false;
     }
 
