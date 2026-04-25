@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstdint>
 
+using TimePoint = std::chrono::steady_clock::time_point;
+
 struct LatAndLong {
     double latitude;
     double longitude;
@@ -32,6 +34,14 @@ private:
     CPRPosition prevCPR;
     LatAndLong reference;
     Format lastUpdate = NONE; // lowkey elegant
-    std::chrono::time_point<std::chrono::steady_clock> timestamp;
+    std::chrono::time_point<std::chrono::steady_clock> timestampRef;
+    std::chrono::time_point<std::chrono::steady_clock> timestampCPR;
     bool hasReference = false; // report this
+    LatAndLong getPosGlobalUnambiguous(
+        uint32_t latCPREven,
+        uint32_t latCPROdd,
+        uint32_t lonCPREven,
+        uint32_t lonCPROdd,
+        TimePoint timestampEven,
+        TimePoint timestampOdd);
 };

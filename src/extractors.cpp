@@ -1,68 +1,8 @@
 #include "extractors.h"
-#include "utils.h"
 #include <algorithm>
 #include <cmath>
 #include <spdlog/spdlog.h>
 #define Nz 15
-
-LatAndLong getPosGlobalUnambiguous(
-    uint32_t latCPREven,
-    uint32_t latCPROdd,
-    uint32_t lonCPREven,
-    uint32_t lonCPROdd,
-    TimePoint timestampEven,
-    TimePoint timestampOdd)
-{
-    double latitude;
-    double longitude;
-    // latitude calc
-    double latCPRe = getNormalizedCPR(latCPREven);
-    double latCPRo = getNormalizedCPR(latCPROdd);
-    double dLatEven = 360.0 / (4 * Nz);
-    double dLatOdd = 360.0 / (4 * Nz - 1);
-    double j = std::floor(59 * latCPRe - 60 * latCPRo + 0.5);
-    double latEven = dLatEven * (floored_mod(static_cast<int>(j), 60) + latCPRe);
-    double latOdd = dLatOdd * (floored_mod(static_cast<int>(j), 59) + latCPRo);
-    if (latEven >= 270.0) {
-        latEven -= 360.0;
-    }
-    if (latOdd >= 270.0) {
-        latOdd -= 360.0;
-    }
-    int lonZoneEven = getLongitudeZone(latEven);
-    int lonZoneOdd = getLongitudeZone(latOdd);
-    if (lonZoneEven != lonZoneOdd) {
-        spdlog::warn("Longitude zones don't match while calculating position. Returing early.");
-        return { -99999, -99999 }; // return garbage value
-    }
-    if (timestampEven >= timestampOdd) {
-        latitude = latEven;
-    } else {
-        latitude = latOdd;
-    }
-    // longitude calc
-    double lonCPRe = getNormalizedCPR(lonCPREven);
-    double lonCPRo = getNormalizedCPR(lonCPROdd);
-    int lonZone = getLongitudeZone(latitude);
-    double m = std::floor(lonCPRe * (lonZone - 1) - lonCPRo * lonZone + 0.5);
-    double nEven = std::max(lonZone, 1);
-    double nOdd = std::max(lonZone - 1, 1);
-    double dLonEven = 360.0 / nEven;
-    double dLonOdd = 360.0 / nOdd;
-    double lonEven = dLonEven * (floored_mod(m, nEven) + lonCPRe);
-    double lonOdd = dLonOdd * (floored_mod(m, nOdd) + lonCPRo);
-    if (timestampEven >= timestampOdd) {
-        longitude = lonEven;
-    } else {
-        longitude = lonOdd;
-    }
-
-    if (longitude >= 180) {
-        longitude -= 360;
-    }
-
-    return { latitude, longitude };
-}
 
 int getLongitudeZone(double lat)
 {

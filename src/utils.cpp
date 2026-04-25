@@ -1,4 +1,5 @@
 #include "utils.h"
+#include "position.h"
 #include <array>
 #include <cmath>
 #include <unistd.h>
@@ -30,4 +31,16 @@ std::string read_hex_string(int fd)
 int floored_mod(int x, int y)
 {
     return (x % y + y) % y;
+}
+
+bool isValidLatAndLong(LatAndLong src)
+{
+    if (src.latitude > 90 || src.latitude < -90) {
+        return false;
+    }
+    if (src.longitude > 360 || src.longitude < 0) {
+        return false;
+    }
+
+    return true;
 }
