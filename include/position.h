@@ -31,6 +31,7 @@ private:
         ODD,
         NONE
     };
+    uint32_t altitude;
     CPRPosition prevCPR;
     LatAndLong reference;
     Format lastUpdate = NONE; // lowkey elegant

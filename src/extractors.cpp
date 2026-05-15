@@ -4,6 +4,29 @@
 #include <spdlog/spdlog.h>
 #define Nz 15
 
+uint16_t getBaroAlt(uint16_t ALT) 
+{
+    // extract Q-bit
+    uint8_t qBit = (ALT >> 4) & 0x1;
+    // remove Q-bit
+    uint8_t top = (ALT >> 5) & 0x7f;
+    uint8_t bot = ALT & 0xf;
+    uint16_t decimal = (top << 4) | bot;
+    uint32_t res;
+    if (qBit == 1) {
+        res = 25 * decimal - 1000;
+    } else {
+        // TODO
+    }
+
+    return res;
+}
+
+uint16_t getALT(uint64_t ME) 
+{
+    return (ME >> 36) & 0xfff;
+}
+
 int getLongitudeZone(double lat)
 {
     // 1. Handle explicit table overrides for poles and equator

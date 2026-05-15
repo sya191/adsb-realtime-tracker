@@ -145,4 +145,12 @@ void Position::updatePosition(uint64_t ME)
     prevCPR.latitudeCPR = latCPR;
     prevCPR.longitudeCPR = lonCPR;
     timestampCPR = currentTime;
+
+    // update altitude
+    uint16_t altField = getALT(ME);
+    uint8_t TC = (ME >> 51) & 0x1f;
+    if (TC >= 9 && TC <= 18) {
+        altitude = getBaroAlt(altField);
+        spdlog::info("Decoded altitude {}", altitude);
+    }
 }

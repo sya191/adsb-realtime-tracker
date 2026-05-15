@@ -7,6 +7,8 @@
 
 int getLongitudeZone(double lat);
 double getNormalizedCPR(uint32_t CPR);
+uint16_t getBaroAlt(uint16_t ALT);
+uint16_t getALT(uint64_t ME);
 uint32_t getLatCPR(uint64_t ME);
 uint32_t getLonCPR(uint64_t ME);
 uint32_t getLatZoneIdx(uint32_t latCPREven, uint32_t latCPROdd);
