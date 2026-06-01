@@ -20,9 +20,10 @@ public:
     int handleMsg(std::string hex_string);
     /**
      * @brief Purges timed out aircrafts.
+     * 
+     * @returns number of purged aircraft
      */
-    int purge();
-    void setTimeout();
+    int purge(std::chrono::seconds duration);
 
 private:
     struct Aircraft {
@@ -30,12 +31,13 @@ private:
         std::string callsign { "Unknown" };
         std::string WTC { "Unknown" };
         Position pos { };
-        std::time_t lastUpdate { };
+        using Clock = std::chrono::steady_clock;
+        using Time = std::chrono::time_point<Clock>;
+        Time lastUpdate { };
     };
     std::unordered_map<uint32_t, Aircraft> aircrafts;
     bool hasLocalPos = false;
     LatLong localPos;
-    std::time_t timeout;
     int updateID(const std::array<uint8_t, 14>& bytes);
     int updateSurfacePos(const std::array<uint8_t, 14>& bytes);
     int updateAirbornVel(const std::array<uint8_t, 14>& bytes);

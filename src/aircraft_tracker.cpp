@@ -21,6 +21,8 @@ int AircraftTracker::addAircraft(uint32_t ICAO)
     aircrafts[ICAO] = { .ICAO = ICAO };
     spdlog::info("Added new ICAO {}", ICAO);
 
+    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
+
     return 0;
 }
 
@@ -41,6 +43,8 @@ int AircraftTracker::updateID(const std::array<uint8_t, 14>& bytes)
     spdlog::info("ICAO {}: Update callsign {} and WTC ({})", ICAO,
         aircrafts[ICAO].callsign, aircrafts[ICAO].WTC);
 
+    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
+
     return 0;
 }
 
@@ -52,6 +56,8 @@ int AircraftTracker::updateAirbornPos(const std::array<uint8_t, 14>& bytes)
     }
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].pos.updateAirPosition(msg);
+
+    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
 
     return 0;
 }
@@ -65,8 +71,9 @@ int AircraftTracker::updateSurfacePos(const std::array<uint8_t, 14>& bytes)
         addAircraft(ICAO);
     }
     uint64_t msg = getME(bytes);
-    aircrafts[ICAO].pos.updateGroundPosition(
-        msg, localPos);
+    aircrafts[ICAO].pos.updateGroundPosition(msg, localPos);
+
+    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
 
     return 0;
 }
@@ -79,6 +86,8 @@ int AircraftTracker::updateAirbornVel(const std::array<uint8_t, 14>& bytes)
     }
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].pos.updateVelocity(msg);
+
+    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
 
     return 0;
 }
@@ -122,4 +131,27 @@ int AircraftTracker::handleMsg(std::string hex_string)
     }
 
     return 0;
+}
+
+int AircraftTracker::purge(std::chrono::seconds duration)
+{
+    int purged = 0;
+    auto now = std::chrono::steady_clock::now();
+    auto it = aircrafts.begin();
+
+    while (it != aircrafts.end()) {
+        // Access data using standard iterator syntax
+        const auto& [ICAO, aircraft] = *it; 
+        
+        if (now - aircraft.lastUpdate > duration) {
+            spdlog::info("Purged ICAO {}", ICAO);
+            // erase returns the iterator refering to next element
+            it = aircrafts.erase(it); 
+            purged++;
+        } else {
+            ++it; // Only advance if we didn't delete
+        }
+    }
+
+    return purged;
 }
