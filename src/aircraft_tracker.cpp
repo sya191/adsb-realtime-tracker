@@ -5,6 +5,13 @@
 #include <spdlog/spdlog.h>
 #include <sys/types.h>
 
+AircraftTracker::AircraftTracker(double localLat, double localLong)
+{
+    hasLocalPos = true;
+    localPos.latitude = localLat;
+    localPos.longitude = localLong;
+}
+
 int AircraftTracker::addAircraft(uint32_t ICAO)
 {
     if (aircrafts.contains(ICAO)) {
@@ -44,19 +51,22 @@ int AircraftTracker::updateAirbornPos(const std::array<uint8_t, 14>& bytes)
         addAircraft(ICAO);
     }
     uint64_t msg = getME(bytes);
-    // TODO: extract airborne pos
-    aircrafts[ICAO].pos.updatePosition(msg);
+    aircrafts[ICAO].pos.updateAirPosition(msg);
 
     return 0;
 }
 int AircraftTracker::updateSurfacePos(const std::array<uint8_t, 14>& bytes)
 {
+    if (!hasLocalPos) {
+        return -1;
+    }
     uint32_t ICAO = getICAO(bytes);
     if (!aircrafts.contains(ICAO)) {
         addAircraft(ICAO);
     }
     uint64_t msg = getME(bytes);
-    // TODO: extract ground speed
+    aircrafts[ICAO].pos.updateGroundPosition(
+        msg, localPos);
 
     return 0;
 }
@@ -79,6 +89,7 @@ int AircraftTracker::handleMsg(std::string hex_string)
         updateID(bytes);
     } else if (type >= 5 && type <= 8) {
         // Surface position
+        updateSurfacePos(bytes);
     } else if (type >= 9 && type <= 18 || type >= 20 && type <= 22) {
         // Airborn position
         updateAirbornPos(bytes);

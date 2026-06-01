@@ -8,6 +8,8 @@
 class AircraftTracker {
 public:
     AircraftTracker() = default;
+    // local latitude/longitude used for positional decoding
+    AircraftTracker(double localLat, double localLong);
     ~AircraftTracker() = default;
     /**
      * @brief Decodes an even-length hex string
@@ -27,16 +29,12 @@ private:
         uint32_t ICAO { };
         std::string callsign { "Unknown" };
         std::string WTC { "Unknown" };
-        bool onGround { false };
-        float groundSpeed { -1 };
-        float heading { -1 };
-        float verticalRate { -1 };
-        float indicatedAirspeed { -1 };
-        float trueAirspeed { -1 };
         Position pos { };
         std::time_t lastUpdate { };
     };
     std::unordered_map<uint32_t, Aircraft> aircrafts;
+    bool hasLocalPos = false;
+    LatLong localPos;
     std::time_t timeout;
     int updateID(const std::array<uint8_t, 14>& bytes);
     int updateSurfacePos(const std::array<uint8_t, 14>& bytes);

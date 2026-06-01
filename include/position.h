@@ -5,7 +5,7 @@
 
 using TimePoint = std::chrono::steady_clock::time_point;
 
-struct LatAndLong {
+struct LatLong {
     double latitude;
     double longitude;
 };
@@ -17,7 +17,10 @@ class Position {
 public:
     double getLongitude();
     double getLatitude();
-    void updatePosition(uint64_t ME);
+    // message represents slightly different things if for ground or air
+    // hence the different functions
+    void updateAirPosition(uint64_t ME);
+    void updateGroundPosition(uint64_t ME, LatLong local);
     Position() = default;
     ~Position() = default;
 
@@ -31,18 +34,30 @@ private:
         ODD,
         NONE
     };
+    bool onGround = false;
     uint32_t altitude;
+    double knots;
+    double grTrack;
+    std::string method = "Invalid";
     CPRPosition prevCPR;
-    LatAndLong reference;
+    LatLong reference;
     Format lastUpdate = NONE; // lowkey elegant
     std::chrono::time_point<std::chrono::steady_clock> timestampRef;
     std::chrono::time_point<std::chrono::steady_clock> timestampCPR;
     bool hasReference = false; // report this
-    LatAndLong getPosGlobalUnambiguous(
+    LatLong getAirPosUnambiguous(
         uint32_t latCPREven,
         uint32_t latCPROdd,
         uint32_t lonCPREven,
         uint32_t lonCPROdd,
         TimePoint timestampEven,
         TimePoint timestampOdd);
+    LatLong getSurfacePosUnambiguous(
+        uint32_t latCPREven,
+        uint32_t latCPROdd,
+        uint32_t lonCPREven,
+        uint32_t lonCPROdd,
+        TimePoint timestampEven,
+        TimePoint timestampOdd,
+        LatLong local);
 };

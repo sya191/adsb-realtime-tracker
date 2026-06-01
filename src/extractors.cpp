@@ -22,6 +22,11 @@ uint16_t getBaroAlt(uint16_t ALT)
     return res;
 }
 
+uint16_t getGNSSAlt(uint16_t ALT) {
+    double meters = 3.28084 * ALT;
+    return std::round(meters);
+}
+
 uint16_t getALT(uint64_t ME) 
 {
     return (ME >> 36) & 0xfff;
