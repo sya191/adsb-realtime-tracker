@@ -11,7 +11,7 @@ int main()
     /**
      * Spdlog
      */
-    spdlog::set_level(spdlog::level::info);
+    spdlog::set_level(spdlog::level::debug);
 
     FileHandle file("../testfiles/test.txt");
     int fd = file.get();

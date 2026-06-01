@@ -259,7 +259,7 @@ void Position::updateGroundPosition(uint64_t ME, LatLong local)
     onGround = true;
     // update speed
     uint8_t MOV = (ME >> 44) & 0x7f;
-    knots = decodeMOVSpeed(MOV);
+    velocity.ground = decodeMOVSpeed(MOV);
     // update ground track
     uint8_t grTrkStatus = (ME >> 43) & 0x1;
     if (grTrkStatus == 1) {
@@ -365,4 +365,58 @@ void Position::updateGroundPosition(uint64_t ME, LatLong local)
         spdlog::warn("Unrecognizable TC for altitude. Message: {}", ME);
     }
     spdlog::info("Decoded altitude {} via {}", altitude, method);
+}
+
+void Position::updateVelocity(uint64_t ME)
+{
+    spdlog::debug("Raw ME arriving in function = 0x{:x}", ME);
+    // vertical rate
+    uint8_t VrSrc = (ME >> 20) & 0x1;
+    uint8_t Svr = (ME >> 19) & 0x1;
+    uint16_t VR = (ME >> 10) & 0x1ff;
+    double VS = 64.0 * (VR - 1);
+    if (Svr == 1) {
+        VS *= -1;
+    }
+    spdlog::info("Decoded vertical rate {}", VS);
+    velocity.vertical = VS;
+
+    // GNSS and Baro alt difference (skip)
+
+    // extract sub-type
+    uint8_t ST = (ME >> 48) & 0x7;
+    
+    // Sub-type 1 and 2 (Ground speed)
+    if (ST == 1 || ST == 2) {
+        uint8_t Sew = (ME >> 42) & 0x1;
+        uint16_t Vew = (ME >> 32) & 0x3ff;
+        uint8_t Sns = (ME >> 31) & 0x1;
+        uint16_t Vns = (ME >> 21) & 0x3ff;
+
+        // Subsonic
+        double Vx = Vew - 1;
+        if (Sew == 1) {
+            Vx *= -1;
+        }
+        double Vy = Vns - 1;
+        if (Sns == 1) {
+            Vy *= -1;
+        }
+
+        // Supersonic
+        if (ST == 2) {
+            Vx *= 4;
+            Vy *= 4;
+        }
+
+        velocity.ground = std::sqrt(Vx * Vx + Vy * Vy);
+
+        // ground track
+        double trk = std::atan2(Vx, Vy) * (360 / (2 * std::numbers::pi));
+        velocity.track = floored_mod(trk, 360);
+
+        spdlog::info("[Velocity] Speed: {} Track: {}", velocity.ground, velocity.track);
+    }
+
+    // Sub-type 3 and 4 are super rare (skip for now)
 }

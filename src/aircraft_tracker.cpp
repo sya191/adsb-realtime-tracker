@@ -71,6 +71,18 @@ int AircraftTracker::updateSurfacePos(const std::array<uint8_t, 14>& bytes)
     return 0;
 }
 
+int AircraftTracker::updateAirbornVel(const std::array<uint8_t, 14>& bytes)
+{
+    uint32_t ICAO = getICAO(bytes);
+    if (!aircrafts.contains(ICAO)) {
+        addAircraft(ICAO);
+    }
+    uint64_t msg = getME(bytes);
+    aircrafts[ICAO].pos.updateVelocity(msg);
+
+    return 0;
+}
+
 int AircraftTracker::handleMsg(std::string hex_string)
 {
     if (hex_string.length() % 2 != 0) {
@@ -94,7 +106,8 @@ int AircraftTracker::handleMsg(std::string hex_string)
         // Airborn position
         updateAirbornPos(bytes);
     } else if (type == 19) {
-        // Airborne velocities
+        // Airborne velocity
+        updateAirbornVel(bytes);
     } else if (type >= 23 && type <= 27) {
         // Reserved
     } else if (type == 28) {

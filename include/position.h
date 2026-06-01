@@ -21,6 +21,7 @@ public:
     // hence the different functions
     void updateAirPosition(uint64_t ME);
     void updateGroundPosition(uint64_t ME, LatLong local);
+    void updateVelocity(uint64_t ME);
     Position() = default;
     ~Position() = default;
 
@@ -34,9 +35,15 @@ private:
         ODD,
         NONE
     };
+    struct {
+        double ground;
+        double IAS;
+        double TAS;
+        double vertical;
+        double track;
+    } velocity = {};
     bool onGround = false;
     uint32_t altitude;
-    double knots;
     double grTrack;
     std::string method = "Invalid";
     CPRPosition prevCPR;
