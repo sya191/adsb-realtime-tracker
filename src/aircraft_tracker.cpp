@@ -29,9 +29,6 @@ int AircraftTracker::addAircraft(uint32_t ICAO)
 int AircraftTracker::updateID(const std::array<uint8_t, 14>& bytes)
 {
     uint32_t ICAO = getICAO(bytes);
-    if (!aircrafts.contains(ICAO)) {
-        addAircraft(ICAO);
-    }
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].callsign = getCallsign(msg);
 
@@ -43,21 +40,14 @@ int AircraftTracker::updateID(const std::array<uint8_t, 14>& bytes)
     spdlog::info("ICAO {}: Update callsign {} and WTC ({})", ICAO,
         aircrafts[ICAO].callsign, aircrafts[ICAO].WTC);
 
-    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
-
     return 0;
 }
 
 int AircraftTracker::updateAirbornPos(const std::array<uint8_t, 14>& bytes)
 {
     uint32_t ICAO = getICAO(bytes);
-    if (!aircrafts.contains(ICAO)) {
-        addAircraft(ICAO);
-    }
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].pos.updateAirPosition(msg);
-
-    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
 
     return 0;
 }
@@ -67,13 +57,8 @@ int AircraftTracker::updateSurfacePos(const std::array<uint8_t, 14>& bytes)
         return -1;
     }
     uint32_t ICAO = getICAO(bytes);
-    if (!aircrafts.contains(ICAO)) {
-        addAircraft(ICAO);
-    }
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].pos.updateGroundPosition(msg, localPos);
-
-    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
 
     return 0;
 }
@@ -81,13 +66,8 @@ int AircraftTracker::updateSurfacePos(const std::array<uint8_t, 14>& bytes)
 int AircraftTracker::updateAirbornVel(const std::array<uint8_t, 14>& bytes)
 {
     uint32_t ICAO = getICAO(bytes);
-    if (!aircrafts.contains(ICAO)) {
-        addAircraft(ICAO);
-    }
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].pos.updateVelocity(msg);
-
-    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
 
     return 0;
 }
@@ -103,6 +83,10 @@ int AircraftTracker::handleMsg(std::string hex_string)
     if (downlink_format != 17) {
         spdlog::warn("Unsupported downlink format: {}", (int)downlink_format);
         return 0;
+    }
+    uint32_t ICAO = getICAO(bytes);
+    if (!aircrafts.contains(ICAO)) {
+        addAircraft(ICAO);
     }
     uint8_t type = getTC(bytes);
     if (type >= 1 && type <= 4) {
@@ -129,6 +113,8 @@ int AircraftTracker::handleMsg(std::string hex_string)
         spdlog::warn("Unknown type code: {}", (int)type);
         return -1;
     }
+
+    aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
 
     return 0;
 }
