@@ -35,6 +35,7 @@ FetchContent_MakeAvailable(Crow)
 find_package(Threads REQUIRED)
 
 set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include_directories(include)
 file(GLOB SRC_FILES src/*.cpp)
