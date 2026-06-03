@@ -7,6 +7,9 @@
 #include <set>
 #include <spdlog/spdlog.h>
 #include <thread>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 using namespace std::chrono_literals;
 
@@ -15,7 +18,18 @@ int main()
     spdlog::set_level(spdlog::level::debug);
 
     namespace fs = std::filesystem;
-    fs::path repoRoot = fs::current_path();
+    fs::path exePath;
+#ifdef __APPLE__
+    {
+        char buf[4096];
+        uint32_t size = sizeof(buf);
+        _NSGetExecutablePath(buf, &size);
+        exePath = fs::canonical(buf);
+    }
+#else
+    exePath = fs::read_symlink("/proc/self/exe");
+#endif
+    fs::path repoRoot = exePath.parent_path().parent_path();
     std::string testFilePath = (repoRoot / "testfiles" / "test.txt").string();
 
     std::string htmlContent;
@@ -96,7 +110,6 @@ int main()
                     for (auto* conn : connections)
                         conn->send_text(msg);
             }
-            std::this_thread::sleep_for(100ms);
         }
         spdlog::info("Input exhausted, server still running (Ctrl+C to stop)");
     });

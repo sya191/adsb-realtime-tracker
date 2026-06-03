@@ -33,6 +33,11 @@ int floored_mod(int x, int y)
     return (x % y + y) % y;
 }
 
+double floored_mod(double x, double y)
+{
+    return x - std::floor(x / y) * y;
+}
+
 bool isValidLatAndLong(LatLong src)
 {
     if (src.latitude > 90 || src.latitude < -90) {
