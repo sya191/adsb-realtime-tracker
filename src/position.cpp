@@ -4,6 +4,15 @@
 #include <chrono>
 #include <spdlog/spdlog.h>
 
+double Position::getLatitude() { return reference.latitude; }
+double Position::getLongitude() { return reference.longitude; }
+bool Position::hasValidPosition() { return hasReference; }
+double Position::getAltitude() { return static_cast<double>(altitude); }
+bool Position::isOnGround() { return onGround; }
+double Position::getGroundSpeed() { return velocity.ground; }
+double Position::getTrack() { return velocity.track; }
+double Position::getVerticalRate() { return velocity.vertical; }
+
 LatLong Position::getAirPosUnambiguous(
     uint32_t latCPREven,
     uint32_t latCPROdd,

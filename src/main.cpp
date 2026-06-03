@@ -1,10 +1,12 @@
-#define Nz 15
 #include "aircraft_tracker.h"
 #include "fd_handle.h"
 #include "utils.h"
-#include <fcntl.h>
-#include <iostream>
+#include <crow.h>
+#include <filesystem>
+#include <mutex>
+#include <set>
 #include <spdlog/spdlog.h>
+#include <thread>
 
 using namespace std::chrono_literals;
 
@@ -12,16 +14,95 @@ int main()
 {
     spdlog::set_level(spdlog::level::debug);
 
-    FileHandle file("../testfiles/test.txt");
-    int fd = file.get();
-    std::string hex_string { };
-    AircraftTracker tracker;
-    while ((hex_string = read_hex_string(fd)).length() != 0) {
-        std::cout << hex_string << '\n';
-        // consider non-blocking handleMsg for real implementation
-        tracker.handleMsg(hex_string);
-        tracker.purge(10s);
+    // Resolve paths relative to the binary, not the working directory
+    namespace fs = std::filesystem;
+    fs::path repoRoot = fs::read_symlink("/proc/self/exe").parent_path().parent_path();
+    std::string testFilePath = (repoRoot / "testfiles" / "test.txt").string();
+
+    std::string htmlContent;
+    {
+        std::ifstream f(repoRoot / "web" / "index.html");
+        if (f) htmlContent = std::string(std::istreambuf_iterator<char>(f), {});
     }
 
+    AircraftTracker tracker;
+
+    std::mutex conn_mtx;
+    std::set<crow::websocket::connection*> connections;
+
+    crow::SimpleApp app;
+
+    CROW_ROUTE(app, "/")
+    ([&htmlContent] {
+        crow::response res;
+        if (htmlContent.empty()) { res.code = 404; return res; }
+        res.body = htmlContent;
+        res.add_header("Content-Type", "text/html");
+        return res;
+    });
+
+    CROW_ROUTE(app, "/resources/<path>")
+    ([&repoRoot](const std::string& path) {
+        auto filePath = repoRoot / "web" / "resources" / path;
+        std::ifstream f(filePath, std::ios::binary);
+        if (!f) return crow::response(404);
+        crow::response res(std::string(std::istreambuf_iterator<char>(f), {}));
+        if (path.ends_with(".png"))  res.add_header("Content-Type", "image/png");
+        else if (path.ends_with(".svg")) res.add_header("Content-Type", "image/svg+xml");
+        return res;
+    });
+
+    CROW_ROUTE(app, "/api/aircraft")
+    ([&tracker] {
+        crow::response res(tracker.toJson().dump());
+        res.add_header("Content-Type", "application/json");
+        return res;
+    });
+
+    CROW_WEBSOCKET_ROUTE(app, "/ws")
+        .onopen([&](crow::websocket::connection& conn) {
+            spdlog::info("WebSocket client connected");
+            conn.send_text(tracker.toJson().dump());
+            std::lock_guard<std::mutex> lock(conn_mtx);
+            connections.insert(&conn);
+        })
+        .onclose([&](crow::websocket::connection& conn, const std::string&, uint16_t) {
+            spdlog::info("WebSocket client disconnected");
+            std::lock_guard<std::mutex> lock(conn_mtx);
+            connections.erase(&conn);
+        })
+        .onmessage([](crow::websocket::connection&, const std::string&, bool) {});
+
+    // Input thread: read hex messages and broadcast deltas after each one
+    std::thread inputThread([&] {
+        FileHandle file(30002);
+        int fd = file.get();
+        std::string hex;
+        auto lastPurge = std::chrono::steady_clock::now();
+        while ((hex = read_hex_string(fd)).length() != 0) {
+            tracker.handleMsg(hex);
+
+            auto now = std::chrono::steady_clock::now();
+            if (now - lastPurge > 30s) {
+                tracker.purge(60s);
+                lastPurge = now;
+            }
+
+            auto deltas = tracker.drainDeltas();
+            std::vector<std::string> msgs;
+            for (auto& d : deltas) msgs.push_back(d.dump());
+            if (!msgs.empty()) {
+                std::lock_guard<std::mutex> lock(conn_mtx);
+                for (const auto& msg : msgs)
+                    for (auto* conn : connections)
+                        conn->send_text(msg);
+            }
+            std::this_thread::sleep_for(100ms);
+        }
+        spdlog::info("Input exhausted, server still running (Ctrl+C to stop)");
+    });
+
+    app.port(7070).multithreaded().run();
+    inputThread.join();
     return 0;
 }

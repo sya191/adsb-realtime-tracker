@@ -5,6 +5,37 @@
 #include <spdlog/spdlog.h>
 #include <sys/types.h>
 
+nlohmann::json AircraftTracker::toJson()
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    nlohmann::json arr = nlohmann::json::array();
+    for (auto& [icao, ac] : aircrafts) {
+        nlohmann::json obj;
+        obj["icao"] = icao;
+        obj["callsign"] = ac.callsign;
+        obj["wtc"] = ac.WTC;
+        obj["on_ground"] = ac.pos.isOnGround();
+        obj["altitude"] = ac.pos.getAltitude();
+        obj["ground_speed"] = ac.pos.getGroundSpeed();
+        obj["track"] = ac.pos.getTrack();
+        obj["vertical"] = ac.pos.getVerticalRate();
+        if (ac.pos.hasValidPosition()) {
+            obj["lat"] = ac.pos.getLatitude();
+            obj["lon"] = ac.pos.getLongitude();
+        }
+        arr.push_back(obj);
+    }
+    return arr;
+}
+
+std::vector<nlohmann::json> AircraftTracker::drainDeltas()
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    std::vector<nlohmann::json> drained;
+    std::swap(drained, pendingDeltas);
+    return drained;
+}
+
 AircraftTracker::AircraftTracker(double localLat, double localLong)
 {
     hasLocalPos = true;
@@ -20,9 +51,8 @@ int AircraftTracker::addAircraft(uint32_t ICAO)
     }
     aircrafts[ICAO] = { .ICAO = ICAO };
     spdlog::info("Added new ICAO {}", ICAO);
-
     aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
-
+    pendingDeltas.push_back({ {"icao", ICAO}, {"type", "added"} });
     return 0;
 }
 
@@ -32,7 +62,6 @@ int AircraftTracker::updateID(const std::array<uint8_t, 14>& bytes)
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].callsign = getCallsign(msg);
 
-    // extract aircraft category
     uint8_t CA = (msg >> 48) & 0x7;
     uint8_t TC = getTC(bytes);
     aircrafts[ICAO].WTC = getCategory(TC, CA);
@@ -40,6 +69,10 @@ int AircraftTracker::updateID(const std::array<uint8_t, 14>& bytes)
     spdlog::info("ICAO {}: Update callsign {} and WTC ({})", ICAO,
         aircrafts[ICAO].callsign, aircrafts[ICAO].WTC);
 
+    pendingDeltas.push_back({
+        {"icao", ICAO}, {"type", "identification"},
+        {"data", {{"callsign", aircrafts[ICAO].callsign}, {"wtc", aircrafts[ICAO].WTC}}}
+    });
     return 0;
 }
 
@@ -48,9 +81,20 @@ int AircraftTracker::updateAirbornPos(const std::array<uint8_t, 14>& bytes)
     uint32_t ICAO = getICAO(bytes);
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].pos.updateAirPosition(msg);
-
+    if (aircrafts[ICAO].pos.hasValidPosition()) {
+        pendingDeltas.push_back({
+            {"icao", ICAO}, {"type", "position"},
+            {"data", {
+                {"lat", aircrafts[ICAO].pos.getLatitude()},
+                {"lon", aircrafts[ICAO].pos.getLongitude()},
+                {"altitude", aircrafts[ICAO].pos.getAltitude()},
+                {"on_ground", false}
+            }}
+        });
+    }
     return 0;
 }
+
 int AircraftTracker::updateSurfacePos(const std::array<uint8_t, 14>& bytes)
 {
     if (!hasLocalPos) {
@@ -59,7 +103,17 @@ int AircraftTracker::updateSurfacePos(const std::array<uint8_t, 14>& bytes)
     uint32_t ICAO = getICAO(bytes);
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].pos.updateGroundPosition(msg, localPos);
-
+    if (aircrafts[ICAO].pos.hasValidPosition()) {
+        pendingDeltas.push_back({
+            {"icao", ICAO}, {"type", "position"},
+            {"data", {
+                {"lat", aircrafts[ICAO].pos.getLatitude()},
+                {"lon", aircrafts[ICAO].pos.getLongitude()},
+                {"altitude", aircrafts[ICAO].pos.getAltitude()},
+                {"on_ground", true}
+            }}
+        });
+    }
     return 0;
 }
 
@@ -68,7 +122,14 @@ int AircraftTracker::updateAirbornVel(const std::array<uint8_t, 14>& bytes)
     uint32_t ICAO = getICAO(bytes);
     uint64_t msg = getME(bytes);
     aircrafts[ICAO].pos.updateVelocity(msg);
-
+    pendingDeltas.push_back({
+        {"icao", ICAO}, {"type", "velocity"},
+        {"data", {
+            {"ground_speed", aircrafts[ICAO].pos.getGroundSpeed()},
+            {"track", aircrafts[ICAO].pos.getTrack()},
+            {"vertical", aircrafts[ICAO].pos.getVerticalRate()}
+        }}
+    });
     return 0;
 }
 
@@ -84,22 +145,20 @@ int AircraftTracker::handleMsg(std::string hex_string)
         spdlog::warn("Unsupported downlink format: {}", (int)downlink_format);
         return 0;
     }
+
+    std::lock_guard<std::mutex> lock(mtx);
     uint32_t ICAO = getICAO(bytes);
     if (!aircrafts.contains(ICAO)) {
         addAircraft(ICAO);
     }
     uint8_t type = getTC(bytes);
     if (type >= 1 && type <= 4) {
-        // Aircraft identification
         updateID(bytes);
     } else if (type >= 5 && type <= 8) {
-        // Surface position
         updateSurfacePos(bytes);
-    } else if (type >= 9 && type <= 18 || type >= 20 && type <= 22) {
-        // Airborn position
+    } else if ((type >= 9 && type <= 18) || (type >= 20 && type <= 22)) {
         updateAirbornPos(bytes);
     } else if (type == 19) {
-        // Airborne velocity
         updateAirbornVel(bytes);
     } else if (type >= 23 && type <= 27) {
         // Reserved
@@ -115,27 +174,25 @@ int AircraftTracker::handleMsg(std::string hex_string)
     }
 
     aircrafts[ICAO].lastUpdate = std::chrono::steady_clock::now();
-
     return 0;
 }
 
 int AircraftTracker::purge(std::chrono::seconds duration)
 {
+    std::lock_guard<std::mutex> lock(mtx);
     int purged = 0;
     auto now = std::chrono::steady_clock::now();
     auto it = aircrafts.begin();
 
     while (it != aircrafts.end()) {
-        // Access data using standard iterator syntax
-        const auto& [ICAO, aircraft] = *it; 
-        
+        const auto& [ICAO, aircraft] = *it;
         if (now - aircraft.lastUpdate > duration) {
             spdlog::info("Purged ICAO {}", ICAO);
-            // erase returns the iterator refering to next element
-            it = aircrafts.erase(it); 
+            pendingDeltas.push_back({ {"icao", ICAO}, {"type", "purged"} });
+            it = aircrafts.erase(it);
             purged++;
         } else {
-            ++it; // Only advance if we didn't delete
+            ++it;
         }
     }
 

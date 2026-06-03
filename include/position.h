@@ -17,6 +17,12 @@ class Position {
 public:
     double getLongitude();
     double getLatitude();
+    bool hasValidPosition();
+    double getAltitude();
+    bool isOnGround();
+    double getGroundSpeed();
+    double getTrack();
+    double getVerticalRate();
     // message represents slightly different things if for ground or air
     // hence the different functions
     void updateAirPosition(uint64_t ME);

@@ -2,8 +2,11 @@
 #include "position.h"
 #include <cstdint>
 #include <ctime>
+#include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
+#include <nlohmann/json.hpp>
 
 class AircraftTracker {
 public:
@@ -20,10 +23,12 @@ public:
     int handleMsg(std::string hex_string);
     /**
      * @brief Purges timed out aircrafts.
-     * 
+     *
      * @returns number of purged aircraft
      */
     int purge(std::chrono::seconds duration);
+    nlohmann::json toJson();
+    std::vector<nlohmann::json> drainDeltas();
 
 private:
     struct Aircraft {
@@ -36,6 +41,8 @@ private:
         Time lastUpdate { };
     };
     std::unordered_map<uint32_t, Aircraft> aircrafts;
+    std::mutex mtx;
+    std::vector<nlohmann::json> pendingDeltas;
     bool hasLocalPos = false;
     LatLong localPos;
     int updateID(const std::array<uint8_t, 14>& bytes);
