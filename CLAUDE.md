@@ -17,7 +17,7 @@ cmake --build build
 
 System dependencies: `sudo apt install libspdlog-dev libasio-dev` (Crow and nlohmann/json are fetched automatically via FetchContent).
 
-The binary resolves all paths from its own location (`/proc/self/exe`), so it can be run from any directory. The server starts on port **7070**. Open `http://localhost:7070` in a browser.
+Run from the repo root — the binary resolves `testfiles/` and `web/` relative to the working directory. The server starts on port **7070**. Open `http://localhost:7070` in a browser.
 
 ## Architecture
 

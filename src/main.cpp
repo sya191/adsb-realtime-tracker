@@ -14,9 +14,8 @@ int main()
 {
     spdlog::set_level(spdlog::level::debug);
 
-    // Resolve paths relative to the binary, not the working directory
     namespace fs = std::filesystem;
-    fs::path repoRoot = fs::read_symlink("/proc/self/exe").parent_path().parent_path();
+    fs::path repoRoot = fs::current_path();
     std::string testFilePath = (repoRoot / "testfiles" / "test.txt").string();
 
     std::string htmlContent;
