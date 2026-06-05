@@ -33,7 +33,6 @@ set(CROW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(Crow)
 
 find_package(Threads REQUIRED)
-find_package(spdlog REQUIRED)
 
 # antenna_dump1090: stripped dump1090 that reads RTL-SDR and outputs raw hex on TCP port 30002
 find_path(RTLSDR_INCLUDE_DIR rtl-sdr.h
@@ -67,7 +66,6 @@ add_library(adsb_core STATIC
 )
 target_include_directories(adsb_core PUBLIC include)
 target_link_libraries(adsb_core PUBLIC
-    spdlog::spdlog
     nlohmann_json::nlohmann_json
 )
 
