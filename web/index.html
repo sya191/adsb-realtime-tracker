@@ -166,18 +166,6 @@
             if (icao === selectedIcao) showInfo(icao);
         }
 
-        // --- Initial HTTP load ---
-
-        async function loadAircraft() {
-            const res = await fetch('/api/aircraft');
-            const aircraft = await res.json();
-            aircraft.forEach(ac => {
-                acData[ac.icao] = ac;
-                if (ac.lat !== undefined) updateMarker(ac.icao, ac);
-            });
-            setStatus(`Loaded ${aircraft.length} aircraft`);
-        }
-
         // --- WebSocket ---
 
         function connectWS() {
@@ -209,7 +197,7 @@
             ws.onerror = () => setStatus('WebSocket error');
         }
 
-        loadAircraft().then(connectWS);
+        connectWS();
     </script>
 </body>
 </html>

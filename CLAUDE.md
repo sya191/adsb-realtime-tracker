@@ -11,13 +11,16 @@ cmake -S . -B build
 # Build
 cmake --build build
 
-# Run (from repo root)
-./build/main
+# Run from a test file (from repo root)
+./build/main -test testfiles/test.txt
+
+# Run from a live dump1090/readsb feed
+./build/main <port>
 ```
 
 System dependencies: `sudo apt install libspdlog-dev libasio-dev` (Crow and nlohmann/json are fetched automatically via FetchContent).
 
-Run from the repo root — the binary resolves `testfiles/` and `web/` relative to the working directory. The server starts on port **7070**. Open `http://localhost:7070` in a browser.
+Run from the repo root — the binary resolves `testfiles/` and `web/` relative to the working directory. The server starts on port **10000**. Open `http://localhost:10000` in a browser.
 
 ## Architecture
 
@@ -29,10 +32,9 @@ This is a C++23 ADS-B (Automatic Dependent Surveillance–Broadcast) decoder wit
 Thread A (input loop)          Thread B (Crow HTTP/WS server)
 ────────────────────           ──────────────────────────────
 read_hex_string(fd)            GET /          → serve web/index.html
-  → tracker.handleMsg()        GET /api/aircraft → tracker.toJson()
-  → tracker.drainDeltas()      WS  /ws        → snapshot on connect,
-  → serialize + broadcast                        then receive deltas
-  → sleep 100ms
+  → tracker.handleMsg()        WS  /ws        → snapshot on connect,
+  → tracker.drainDeltas()                        then receive deltas
+  → serialize + broadcast
   → purge every 30s
 ```
 
@@ -56,7 +58,7 @@ Each `update*` method appends a typed delta to `pendingDeltas`. The input thread
 
 ### Delta protocol (WebSocket)
 
-On connect: server sends the full aircraft snapshot as a JSON array (same shape as `GET /api/aircraft`).
+On connect: server sends the full aircraft snapshot as a JSON array.
 
 Subsequent messages are individual delta objects:
 ```json
@@ -84,7 +86,7 @@ Surface position additionally requires the receiver's lat/lon (`localPos` in `Ai
 | `position.{h,cpp}` | Per-aircraft position/velocity state. Implements CPR decoding for air and surface frames. Public getters: `getLatitude`, `getLongitude`, `hasValidPosition`, `getAltitude`, `isOnGround`, `getGroundSpeed`, `getTrack`, `getVerticalRate`. |
 | `extractors.{h,cpp}` | Stateless bit-extraction helpers: `getDF`, `getICAO`, `getME`, `getTC`, `getCallsign`, CPR field extractors, altitude decoders. |
 | `utils.{h,cpp}` | `floored_mod`, `read_hex_string` (reads one hex line from an fd), `isValidLatAndLong`, `decodeMOVSpeed`. |
-| `fd_handle.{h,cpp}` | RAII wrapper around a file descriptor. Constructor takes `const std::string&`. |
+| `fd_handle.{h,cpp}` | RAII wrapper around a file descriptor. Overloaded constructor: `FileHandle(const std::string& path)` for test files, `FileHandle(int port)` for TCP connection to dump1090. |
 | `web/index.html` | Single-page frontend: Leaflet.js map on OpenStreetMap tiles, vanilla JS WebSocket client applying deltas to markers. |
 
 ### `#define Nz 15`
@@ -97,4 +99,4 @@ Uses `spdlog`. Log level is set to `debug` in `main()`. All decoding steps log a
 
 ### Connecting a real ADS-B receiver
 
-The input currently reads from `testfiles/test.txt`. To connect a live dump1090/readsb feed, replace `FileHandle` with a TCP socket to `localhost:30002` (raw output format: `*<hex>;\n` — strip the `*` prefix and `;` suffix before passing to `handleMsg`). `test_client.cpp` has a starting point for the TCP socket connection.
+Pass the dump1090/readsb raw output port as the argument (e.g. `./build/main 30002`). The raw format is `*<hex>;\n` — `FileHandle` strips the `*` prefix and `;` suffix before passing to `handleMsg`.

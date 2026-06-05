@@ -3,6 +3,7 @@
 #include "utils.h"
 #include <crow.h>
 #include <filesystem>
+#include <iostream>
 #include <mutex>
 #include <set>
 #include <spdlog/spdlog.h>
@@ -13,8 +14,15 @@
 
 using namespace std::chrono_literals;
 
-int main()
+int main(int argc, char* argv[])
 {
+    if (argc < 2) {
+        std::cerr << "Usage:\n"
+                  << "  " << argv[0] << " -test <path>   Read from a test file\n"
+                  << "  " << argv[0] << " <port>         Connect to dump1090 on the given port\n";
+        return 1;
+    }
+
     spdlog::set_level(spdlog::level::debug);
 
     namespace fs = std::filesystem;
@@ -30,7 +38,7 @@ int main()
     exePath = fs::read_symlink("/proc/self/exe");
 #endif
     fs::path repoRoot = exePath.parent_path().parent_path();
-    std::string testFilePath = (repoRoot / "testfiles" / "test.txt").string();
+    std::string testFilePath = (argc >= 3) ? argv[2] : "";
 
     std::string htmlContent;
     {
@@ -65,14 +73,7 @@ int main()
         return res;
     });
 
-    CROW_ROUTE(app, "/api/aircraft")
-    ([&tracker] {
-        crow::response res(tracker.toJson().dump());
-        res.add_header("Content-Type", "application/json");
-        return res;
-    });
-
-    CROW_WEBSOCKET_ROUTE(app, "/ws")
+CROW_WEBSOCKET_ROUTE(app, "/ws")
         .onopen([&](crow::websocket::connection& conn) {
             spdlog::info("WebSocket client connected");
             conn.send_text(tracker.toJson().dump());
@@ -88,7 +89,9 @@ int main()
 
     // Input thread: read hex messages and broadcast deltas after each one
     std::thread inputThread([&] {
-        FileHandle file(30002);
+        FileHandle file = (std::string(argv[1]) == "-test")
+            ? FileHandle(testFilePath)
+            : FileHandle(std::stoi(argv[1]));
         int fd = file.get();
         std::string hex;
         auto lastPurge = std::chrono::steady_clock::now();
@@ -114,7 +117,7 @@ int main()
         spdlog::info("Input exhausted, server still running (Ctrl+C to stop)");
     });
 
-    app.port(7070).multithreaded().run();
+    app.port(10000).multithreaded().run();
     inputThread.join();
     return 0;
 }
