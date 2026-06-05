@@ -36,12 +36,22 @@ find_package(Threads REQUIRED)
 find_package(spdlog REQUIRED)
 
 # antenna_dump1090: stripped dump1090 that reads RTL-SDR and outputs raw hex on TCP port 30002
+find_path(RTLSDR_INCLUDE_DIR rtl-sdr.h
+    HINTS /opt/homebrew/include /usr/local/include /usr/include
+)
+find_library(RTLSDR_LIBRARY rtlsdr
+    HINTS /opt/homebrew/lib /usr/local/lib /usr/lib
+)
+if(NOT RTLSDR_INCLUDE_DIR OR NOT RTLSDR_LIBRARY)
+    message(FATAL_ERROR "librtlsdr not found. Install it with: brew install librtlsdr (macOS) or apt install librtlsdr-dev (Linux)")
+endif()
+
 add_executable(antenna_dump1090
     antenna-dump1090/antenna_dump1090.c
     antenna-dump1090/anet.c
 )
-target_include_directories(antenna_dump1090 PRIVATE antenna-dump1090)
-target_link_libraries(antenna_dump1090 PRIVATE Threads::Threads m rtlsdr)
+target_include_directories(antenna_dump1090 PRIVATE antenna-dump1090 ${RTLSDR_INCLUDE_DIR})
+target_link_libraries(antenna_dump1090 PRIVATE Threads::Threads m ${RTLSDR_LIBRARY})
 set_target_properties(antenna_dump1090 PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 
 set(CMAKE_CXX_STANDARD 23)
