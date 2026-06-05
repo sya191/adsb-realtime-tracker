@@ -18,7 +18,7 @@ cmake --build build
 ./build/main
 ```
 
-System dependencies: `sudo apt install libspdlog-dev libasio-dev` (Crow and nlohmann/json are fetched automatically via FetchContent).
+System dependencies: `sudo apt install libasio-dev` (Crow, nlohmann/json, and spdlog are bundled or fetched automatically via FetchContent).
 
 The binary resolves `web/` relative to its own location (via `/proc/self/exe` on Linux, `_NSGetExecutablePath` on macOS), so it can be invoked from any directory. The server starts on port **10000**. Open `http://localhost:10000` in a browser.
 
