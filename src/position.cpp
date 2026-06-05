@@ -1,8 +1,18 @@
 #include "position.h"
 #include "extractors.h"
+#include <numbers>
 #include "utils.h"
 #include <chrono>
 #include <spdlog/spdlog.h>
+
+double Position::getLatitude() { return reference.latitude; }
+double Position::getLongitude() { return reference.longitude; }
+bool Position::hasValidPosition() { return hasReference; }
+double Position::getAltitude() { return static_cast<double>(altitude); }
+bool Position::isOnGround() { return onGround; }
+double Position::getGroundSpeed() { return velocity.ground; }
+double Position::getTrack() { return velocity.track; }
+double Position::getVerticalRate() { return velocity.vertical; }
 
 LatLong Position::getAirPosUnambiguous(
     uint32_t latCPREven,
@@ -106,9 +116,9 @@ LatLong Position::getSurfacePosUnambiguous(
     double diffN = abs(local.latitude - latN);
     double diffS = abs(local.latitude - latS);
     if (diffN > diffS) {
-        latitude = diffS;
+        latitude = latS;
     } else {
-        latitude = diffN;
+        latitude = latN;
     }
 
     // longitude calc
@@ -183,11 +193,12 @@ void Position::updateAirPosition(uint64_t ME)
         double m = std::floor(term3) + std::floor(term4 - normalLonCPR + 0.5);
         reference.longitude = dLon * (m + normalLonCPR);
 
+        timestampRef = currentTime;
         double lat = reference.latitude;
         double lon = reference.longitude;
         spdlog::info("Decoded position: <{}, {}>", lat, lon);
 
-    } else if (lastUpdate != NONE && type != lastUpdate) {
+    } else if (lastUpdate != NONE && type != lastUpdate && currentTime - timestampCPR < 10s) {
         // globally unambiguous position decoding
         uint32_t latCPREven;
         uint32_t latCPROdd;
@@ -296,11 +307,12 @@ void Position::updateGroundPosition(uint64_t ME, LatLong local)
         double m = std::floor(term3) + std::floor(term4 - normalLonCPR + 0.5);
         reference.longitude = dLon * (m + normalLonCPR);
 
+        timestampRef = currentTime;
         double lat = reference.latitude;
         double lon = reference.longitude;
         spdlog::info("Decoded position: <{}, {}>", lat, lon);
 
-    } else if (lastUpdate != NONE && type != lastUpdate) {
+    } else if (lastUpdate != NONE && type != lastUpdate && currentTime - timestampCPR < 10s) {
         // globally unambiguous position decoding
         uint32_t latCPREven;
         uint32_t latCPROdd;
@@ -413,7 +425,7 @@ void Position::updateVelocity(uint64_t ME)
 
         // ground track
         double trk = std::atan2(Vx, Vy) * (360 / (2 * std::numbers::pi));
-        velocity.track = floored_mod(trk, 360);
+        velocity.track = floored_mod(trk, 360.0);
 
         spdlog::info("[Velocity] Speed: {} Track: {}", velocity.ground, velocity.track);
     }

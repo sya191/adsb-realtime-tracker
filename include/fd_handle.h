@@ -2,7 +2,8 @@
 
 class FileHandle {
     public:
-        explicit FileHandle(const char* path);
+        FileHandle(const std::string& path);
+        FileHandle(int port);
         ~FileHandle();
         int get();
     private:
