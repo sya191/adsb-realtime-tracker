@@ -14,8 +14,8 @@ cmake --build build
 # Run from a test file (from repo root)
 ./build/main -test testfiles/test.txt
 
-# Run from a live dump1090/readsb feed
-./build/main <port>
+# Run in live mode (auto-launches antenna_dump1090 for RTL-SDR input on port 30002)
+./build/main
 ```
 
 System dependencies: `sudo apt install libspdlog-dev libasio-dev` (Crow and nlohmann/json are fetched automatically via FetchContent).
@@ -99,4 +99,19 @@ Uses `spdlog`. Log level is set to `debug` in `main()`. All decoding steps log a
 
 ### Connecting a real ADS-B receiver
 
-Pass the dump1090/readsb raw output port as the argument (e.g. `./build/main 30002`). The raw format is `*<hex>;\n` — `FileHandle` strips the `*` prefix and `;` suffix before passing to `handleMsg`.
+Run `./build/main` (no arguments) to start in live mode. On startup, `main` automatically `fork()`/`exec()`s `./build/antenna_dump1090`, which opens the RTL-SDR hardware and streams raw hex messages on TCP port 30002. `main` then connects to that port as its input. If `antenna_dump1090` is not found in `build/`, a warning is logged and you'll need to run it (or another dump1090/readsb instance) manually.
+
+The raw format is `*<hex>;\n` — `FileHandle` strips the `*` prefix and `;` suffix before passing to `handleMsg`.
+
+### antenna-dump1090
+
+`antenna-dump1090/antenna_dump1090.c` is a stripped-down dump1090 that:
+- Reads I/Q samples from an RTL-SDR dongle via `librtlsdr`
+- Demodulates and CRC-checks Mode S messages
+- Serves raw hex (`*<hex>;\n`) to any TCP client on port 30002
+
+Everything else from the original dump1090 is removed (HTTP server, SBS output, raw TCP input, interactive mode, aircraft tracking, CPR decoding, file/stdin input).
+
+CLI options: `--device-index`, `--gain`, `--enable-agc`, `--freq`, `--ppm`, `--net-ro-port`, `--no-fix`, `--no-crc-check`, `--aggressive`.
+
+System dependency: `sudo apt install librtlsdr-dev`

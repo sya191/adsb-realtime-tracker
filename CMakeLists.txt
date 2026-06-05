@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.12)
-project(adsb-realtime-tracker LANGUAGES CXX)
+project(adsb-realtime-tracker LANGUAGES CXX C)
 
 include(FetchContent)
 
@@ -34,6 +34,15 @@ FetchContent_MakeAvailable(Crow)
 
 find_package(Threads REQUIRED)
 find_package(spdlog REQUIRED)
+
+# antenna_dump1090: stripped dump1090 that reads RTL-SDR and outputs raw hex on TCP port 30002
+add_executable(antenna_dump1090
+    antenna-dump1090/antenna_dump1090.c
+    antenna-dump1090/anet.c
+)
+target_include_directories(antenna_dump1090 PRIVATE antenna-dump1090)
+target_link_libraries(antenna_dump1090 PRIVATE Threads::Threads m rtlsdr)
+set_target_properties(antenna_dump1090 PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

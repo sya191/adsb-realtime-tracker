@@ -11,15 +11,18 @@
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 using namespace std::chrono_literals;
 
 int main(int argc, char* argv[])
 {
-    if (argc < 2) {
+    if (argc >= 2 && std::string(argv[1]) == "-test" && argc < 3) {
         std::cerr << "Usage:\n"
                   << "  " << argv[0] << " -test <path>   Read from a test file\n"
-                  << "  " << argv[0] << " <port>         Connect to dump1090 on the given port\n";
+                  << "  " << argv[0] << "                Connect to dump1090 on port 30002\n";
         return 1;
     }
 
@@ -38,12 +41,36 @@ int main(int argc, char* argv[])
     exePath = fs::read_symlink("/proc/self/exe");
 #endif
     fs::path repoRoot = exePath.parent_path().parent_path();
-    std::string testFilePath = (argc >= 3) ? argv[2] : "";
+    std::string testFilePath = (argc >= 3 && std::string(argv[1]) == "-test") ? argv[2] : "";
 
     std::string htmlContent;
     {
         std::ifstream f(repoRoot / "web" / "index.html");
         if (f) htmlContent = std::string(std::istreambuf_iterator<char>(f), {});
+    }
+
+    // In live mode, fork and exec the antenna_dump1090 process so the user
+    // doesn't have to run it manually. The child inherits our process group
+    // and will be killed when we exit (SIGPIPE on the broken socket).
+    if (argc < 2 || std::string(argv[1]) != "-test") {
+        fs::path antennaExe = repoRoot / "build" / "antenna_dump1090";
+        if (fs::exists(antennaExe)) {
+            pid_t pid = fork();
+            if (pid == 0) {
+                // Child: exec antenna_dump1090 with no extra args (uses defaults)
+                execl(antennaExe.c_str(), antennaExe.c_str(), nullptr);
+                // Only reached if execl fails
+                std::cerr << "Failed to exec antenna_dump1090: " << strerror(errno) << "\n";
+                _exit(1);
+            } else if (pid > 0) {
+                spdlog::info("Started antenna_dump1090 (pid {})", pid);
+            } else {
+                spdlog::warn("fork() failed: {}", strerror(errno));
+            }
+        } else {
+            spdlog::warn("antenna_dump1090 not found at {}, skipping auto-launch",
+                         antennaExe.string());
+        }
     }
 
     AircraftTracker tracker;
@@ -89,9 +116,9 @@ CROW_WEBSOCKET_ROUTE(app, "/ws")
 
     // Input thread: read hex messages and broadcast deltas after each one
     std::thread inputThread([&] {
-        FileHandle file = (std::string(argv[1]) == "-test")
+        FileHandle file = (argc >= 2 && std::string(argv[1]) == "-test")
             ? FileHandle(testFilePath)
-            : FileHandle(std::stoi(argv[1]));
+            : FileHandle(30002);
         int fd = file.get();
         std::string hex;
         auto lastPurge = std::chrono::steady_clock::now();
