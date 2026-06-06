@@ -1,16 +1,21 @@
 #include "aircraft_tracker.h"
 #include "fd_handle.h"
 #include "utils.h"
+#include <atomic>
 #include <crow.h>
 #include <filesystem>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <spdlog/spdlog.h>
 #include <thread>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
+#include <cerrno>
+#include <csignal>
+#include <poll.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -50,8 +55,9 @@ int main(int argc, char* argv[])
     }
 
     // In live mode, fork and exec the antenna_dump1090 process so the user
-    // doesn't have to run it manually. The child inherits our process group
-    // and will be killed when we exit (SIGPIPE on the broken socket).
+    // doesn't have to run it manually. We kill it explicitly on shutdown (see
+    // below); as a backstop it also self-terminates if it's orphaned.
+    pid_t antennaPid = -1;
     if (argc < 2 || std::string(argv[1]) != "-test") {
         fs::path antennaExe = repoRoot / "build" / "antenna_dump1090";
         if (fs::exists(antennaExe)) {
@@ -63,6 +69,7 @@ int main(int argc, char* argv[])
                 std::cerr << "Failed to exec antenna_dump1090: " << strerror(errno) << "\n";
                 _exit(1);
             } else if (pid > 0) {
+                antennaPid = pid;
                 spdlog::info("Started antenna_dump1090 (pid {})", pid);
             } else {
                 spdlog::warn("fork() failed: {}", strerror(errno));
@@ -77,6 +84,9 @@ int main(int argc, char* argv[])
 
     std::mutex conn_mtx;
     std::set<crow::websocket::connection*> connections;
+
+    // Set during teardown so the input thread stops reconnecting and exits.
+    std::atomic<bool> shuttingDown { false };
 
     crow::SimpleApp app;
 
@@ -114,15 +124,18 @@ CROW_WEBSOCKET_ROUTE(app, "/ws")
         })
         .onmessage([](crow::websocket::connection&, const std::string&, bool) {});
 
-    // Input thread: read hex messages and broadcast deltas after each one
+    bool testMode = (argc >= 2 && std::string(argv[1]) == "-test");
+
+    // Input thread: read hex messages and broadcast deltas after each one. In
+    // live mode it reconnects whenever the connection drops or isn't ready yet,
+    // so a slow-starting or restarting antenna_dump1090 doesn't permanently end
+    // input (read() hitting EOF before the radio streams is expected). It stops
+    // only when `shuttingDown` is set during teardown. In test mode, EOF on the
+    // file is genuine end-of-input and ends the thread.
     std::thread inputThread([&] {
-        FileHandle file = (argc >= 2 && std::string(argv[1]) == "-test")
-            ? FileHandle(testFilePath)
-            : FileHandle(30002);
-        int fd = file.get();
-        std::string hex;
         auto lastPurge = std::chrono::steady_clock::now();
-        while ((hex = read_hex_string(fd)).length() != 0) {
+
+        auto broadcast = [&](const std::string& hex) {
             tracker.handleMsg(hex);
 
             auto now = std::chrono::steady_clock::now();
@@ -140,11 +153,79 @@ CROW_WEBSOCKET_ROUTE(app, "/ws")
                     for (auto* conn : connections)
                         conn->send_text(msg);
             }
+        };
+
+        while (!shuttingDown) {
+            std::optional<FileHandle> file;
+            try {
+                if (testMode) file.emplace(testFilePath);
+                else          file.emplace(30002);
+            } catch (const std::exception& e) {
+                if (testMode) {
+                    spdlog::error("Failed to open test file: {}", e.what());
+                    return;
+                }
+                // Listener not up yet (or already gone); back off and retry.
+                spdlog::debug("Waiting for antenna_dump1090: {}", e.what());
+                std::this_thread::sleep_for(500ms);
+                continue;
+            }
+
+            int fd = file->get();
+            bool closed = false;
+            while (!shuttingDown && !closed) {
+                // poll() with a timeout so a blocked read can't outlive a
+                // shutdown request when the peer is still streaming (or stalls).
+                struct pollfd pfd { fd, POLLIN, 0 };
+                int pr = poll(&pfd, 1, 200);
+                if (pr < 0) {
+                    if (errno != EINTR) closed = true;
+                    continue;
+                }
+                if (pr == 0) continue; // timeout: re-check shuttingDown
+                std::optional<std::string> line = read_hex_string(fd);
+                if (!line.has_value()) { closed = true; break; }
+                if (!line->empty()) broadcast(*line);
+            }
+
+            if (testMode) {
+                spdlog::info("Input file exhausted, server still running (Ctrl+C to stop)");
+                return;
+            }
+            if (!shuttingDown) {
+                spdlog::warn("Input connection closed; reconnecting to antenna_dump1090...");
+                std::this_thread::sleep_for(500ms);
+            }
         }
-        spdlog::info("Input exhausted, server still running (Ctrl+C to stop)");
     });
 
+    // Crow installs its own SIGINT/SIGTERM handlers and returns from run() on
+    // Ctrl+C, so control reaches the cleanup below on a normal shutdown.
     app.port(10000).multithreaded().run();
+
+    // Stop the input thread's reconnect loop before tearing things down.
+    shuttingDown = true;
+
+    // Tear down the forked antenna_dump1090 so it doesn't linger as an orphan
+    // holding the RTL-SDR device (which would block the next run). Killing it
+    // also closes its output socket, unblocking the input thread's read.
+    if (antennaPid > 0) {
+        spdlog::info("Stopping antenna_dump1090 (pid {})", antennaPid);
+        kill(antennaPid, SIGTERM);
+        for (int i = 0; i < 20; ++i) {
+            if (waitpid(antennaPid, nullptr, WNOHANG) == antennaPid) {
+                antennaPid = -1;
+                break;
+            }
+            std::this_thread::sleep_for(50ms);
+        }
+        if (antennaPid > 0) {
+            spdlog::warn("antenna_dump1090 did not exit; sending SIGKILL");
+            kill(antennaPid, SIGKILL);
+            waitpid(antennaPid, nullptr, 0);
+        }
+    }
+
     inputThread.join();
     return 0;
 }

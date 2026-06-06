@@ -101,6 +101,10 @@ Uses `spdlog`. Log level is set to `debug` in `main()`. All decoding steps log a
 
 Run `./build/main` (no arguments) to start in live mode. On startup, `main` automatically `fork()`/`exec()`s `./build/antenna_dump1090`, which opens the RTL-SDR hardware and streams raw hex messages on TCP port 30002. `main` then connects to that port as its input. If `antenna_dump1090` is not found in `build/`, a warning is logged and you'll need to run it (or another dump1090/readsb instance) manually.
 
+The input thread owns connection lifecycle in live mode: it retries the connect every 500ms until the listener is up, and **reconnects** whenever the stream closes — `antenna_dump1090` only `accept()`s the client and starts streaming once the radio produces samples, so an early EOF right after connect is expected and must not be treated as end-of-input. (`read_hex_string` returns `std::optional`: `nullopt` means the stream closed; an empty string is just a blank line.) The read loop uses `poll()` so a blocked read still observes the `shuttingDown` flag during teardown. In `-test` mode there is no reconnect — EOF on the file is genuine end-of-input. Note `FileHandle` owns its fd (copy deleted, move-only); constructing one with a temporary that then gets copied would double-close the fd.
+
+On shutdown (Crow returns from `run()` on Ctrl+C), `main` `kill()`s the child and reaps it so it doesn't linger holding the RTL-SDR device. As a backstop, `antenna_dump1090` also self-terminates when orphaned (it polls `getppid() == 1` in `backgroundTasks()`), covering parent crash/SIGKILL. Note: `antenna_dump1090` ignores `SIGPIPE`, so a broken output socket alone does **not** stop it — the explicit kill / orphan-check is the real cleanup path. If the device ever reports "claimed by second instance of librtlsdr", a stale `antenna_dump1090` is still running: `pkill antenna_dump1090`.
+
 The raw format is `*<hex>;\n` — `FileHandle` strips the `*` prefix and `;` suffix before passing to `handleMsg`.
 
 ### antenna-dump1090

@@ -14,18 +14,27 @@ static std::array<bool, 256> make_ignore_table()
     return table;
 }
 
-std::string read_hex_string(int fd)
+std::optional<std::string> read_hex_string(int fd)
 {
     std::string result { };
     char byte;
     std::array<bool, 256> ignore = make_ignore_table();
-    while (read(fd, &byte, 1) > 0 && byte != '\n') {
+    ssize_t n;
+    while ((n = read(fd, &byte, 1)) > 0) {
+        if (byte == '\n') {
+            return result;
+        }
         if (!ignore[byte]) {
             result += byte;
         }
     }
 
-    return result;
+    // read() returned 0 (EOF) or -1 (error). If we'd already buffered part of
+    // a line, hand it back; the next call will then report the closed stream.
+    if (!result.empty()) {
+        return result;
+    }
+    return std::nullopt;
 }
 
 int floored_mod(int x, int y)

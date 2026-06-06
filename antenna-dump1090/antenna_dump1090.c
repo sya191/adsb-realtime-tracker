@@ -1152,6 +1152,16 @@ void modesAcceptClients(void) {
 }
 
 void backgroundTasks(void) {
+    /* If our parent (the adsb tracker that fork()/exec()'d us) has exited, we
+     * get reparented to init/launchd (pid 1). Shut down so we release the
+     * RTL-SDR device instead of lingering as an orphan that blocks the next
+     * run. SIGPIPE is ignored (see modesInitNet), so a broken output socket
+     * alone never terminates us -- this is the actual cleanup path. */
+    if (getppid() == 1) {
+        fprintf(stderr, "Parent process exited; releasing device and shutting down.\n");
+        Modes.exit = 1;
+        return;
+    }
     if (Modes.net) {
         modesAcceptClients();
     }
