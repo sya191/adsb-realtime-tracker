@@ -199,9 +199,8 @@ CROW_WEBSOCKET_ROUTE(app, "/ws")
         }
     });
 
-    // Crow installs its own SIGINT/SIGTERM handlers and returns from run() on
-    // Ctrl+C, so control reaches the cleanup below on a normal shutdown.
-    app.port(10000).multithreaded().run();
+    // concurrency(N) is a total: so 2 means one acceptor + one worker.
+    app.port(10000).concurrency(2).run();
 
     // Stop the input thread's reconnect loop before tearing things down.
     shuttingDown = true;

@@ -4,7 +4,7 @@ A real-time aircraft tracking map that decodes ADS-B Mode S messages and display
 
 ## How it works
 
-`main` runs two threads: an input loop that reads raw hex messages, decodes them, and broadcasts JSON deltas over WebSocket; and a Crow HTTP/WebSocket server that serves the map page and pushes those deltas to connected browsers. On first WebSocket connect the browser receives a full aircraft snapshot, then applies typed delta objects (`position`, `velocity`, `identification`, `added`, `purged`) as they arrive.
+`main` spawns one input thread that reads raw hex messages, decodes them, and pushes JSON deltas to every connected browser over WebSocket. Alongside it, a Crow HTTP/WebSocket server serves the map page and owns the sockets those deltas are written to; it runs with `concurrency(2)` — one acceptor thread and one worker. On first WebSocket connect the browser receives a full aircraft snapshot, then applies typed delta objects (`position`, `velocity`, `identification`, `added`, `purged`) as they arrive.
 
 When started in live mode, `main` automatically launches `antenna_dump1090` as a child process. That program reads I/Q samples from an RTL-SDR dongle, demodulates Mode S messages, and streams raw hex (`*<hex>;\n`) on TCP port 30002 — the same format produced by dump1090 or readsb.
 
